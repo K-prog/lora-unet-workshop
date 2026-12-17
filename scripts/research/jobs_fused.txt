@@ -1,0 +1,5 @@
+# fused LoRA (W + BA, one conv): reproduce + time.  Run ALONE first for clean timing.
+f_lora_r8_n500  --mode lora --impl fused --rank 8 --lr 3e-3 --init exp/unet_duts.pth --out runs/fused
+f_lora_r4_n200  --mode lora --impl fused --rank 4 --lr 3e-3 --n_train 200 --init exp/unet_duts.pth --out runs/fused
+f_lora_r8_n50   --mode lora --impl fused --rank 8 --lr 3e-3 --n_train 50 --init exp/unet_duts.pth --out runs/fused
+f_full_n500     --mode full --init exp/unet_duts.pth --out runs/fused

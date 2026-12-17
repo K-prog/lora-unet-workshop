@@ -1,0 +1,39 @@
+# DUTS-pretrained base ("foundation") -> teeth.  LoRA lr 3e-3 (best on Carvana sweep), full FT lr 3e-4.
+d_zeroshot      --mode zeroshot --init exp/unet_duts.pth --out runs/duts
+d_head          --mode head --init exp/unet_duts.pth --out runs/duts
+d_bnonly        --mode bn --init exp/unet_duts.pth --out runs/duts
+# data-size sweep
+d_lora_r8_n25   --mode lora --rank 8 --lr 3e-3 --n_train 25 --init exp/unet_duts.pth --out runs/duts
+d_lora_r8_n50   --mode lora --rank 8 --lr 3e-3 --n_train 50 --init exp/unet_duts.pth --out runs/duts
+d_lora_r8_n100  --mode lora --rank 8 --lr 3e-3 --n_train 100 --init exp/unet_duts.pth --out runs/duts
+d_lora_r8_n200  --mode lora --rank 8 --lr 3e-3 --n_train 200 --init exp/unet_duts.pth --out runs/duts
+d_lora_r8_n500  --mode lora --rank 8 --lr 3e-3 --init exp/unet_duts.pth --out runs/duts
+d_full_n25      --mode full --n_train 25 --init exp/unet_duts.pth --out runs/duts
+d_full_n50      --mode full --n_train 50 --init exp/unet_duts.pth --out runs/duts
+d_full_n100     --mode full --n_train 100 --init exp/unet_duts.pth --out runs/duts
+d_full_n200     --mode full --n_train 200 --init exp/unet_duts.pth --out runs/duts
+d_full_n500     --mode full --init exp/unet_duts.pth --out runs/duts
+# rank sweep (n500)
+d_lora_r1       --mode lora --rank 1 --lr 3e-3 --init exp/unet_duts.pth --out runs/duts
+d_lora_r2       --mode lora --rank 2 --lr 3e-3 --init exp/unet_duts.pth --out runs/duts
+d_lora_r4       --mode lora --rank 4 --lr 3e-3 --init exp/unet_duts.pth --out runs/duts
+d_lora_r16      --mode lora --rank 16 --lr 3e-3 --init exp/unet_duts.pth --out runs/duts
+d_lora_r32      --mode lora --rank 32 --lr 3e-3 --init exp/unet_duts.pth --out runs/duts
+# lr / bn / placement (r8, n500)
+d_lora_r8_lr1e-3  --mode lora --rank 8 --lr 1e-3 --init exp/unet_duts.pth --out runs/duts
+d_lora_r8_lr1e-2  --mode lora --rank 8 --lr 1e-2 --init exp/unet_duts.pth --out runs/duts
+d_lora_r8_bnfrozen --mode lora --rank 8 --lr 3e-3 --bn frozen --init exp/unet_duts.pth --out runs/duts
+d_lora_r8_enc   --mode lora --rank 8 --lr 3e-3 --targets encoder --init exp/unet_duts.pth --out runs/duts
+d_lora_r8_dec   --mode lora --rank 8 --lr 3e-3 --targets decoder --init exp/unet_duts.pth --out runs/duts
+# Colab step budget
+d_lora_r8_s500  --mode lora --rank 8 --lr 3e-3 --steps 500 --init exp/unet_duts.pth --out runs/duts
+d_lora_r8_s1000 --mode lora --rank 8 --lr 3e-3 --steps 1000 --init exp/unet_duts.pth --out runs/duts
+d_full_s500     --mode full --steps 500 --init exp/unet_duts.pth --out runs/duts
+d_full_s1000    --mode full --steps 1000 --init exp/unet_duts.pth --out runs/duts
+# seeds on the small-data points (where the story lives)
+d_lora_r8_n50_s1 --mode lora --rank 8 --lr 3e-3 --n_train 50 --seed 1 --init exp/unet_duts.pth --out runs/duts
+d_full_n50_s1   --mode full --n_train 50 --seed 1 --init exp/unet_duts.pth --out runs/duts
+scratch_n50_s1  --mode scratch --n_train 50 --seed 1 --out runs/main
+# fair Carvana LoRA at the better lr
+lora_r8_lr3e-3_n50  --mode lora --rank 8 --lr 3e-3 --n_train 50 --out runs/main
+lora_r8_lr3e-3_n200 --mode lora --rank 8 --lr 3e-3 --n_train 200 --out runs/main

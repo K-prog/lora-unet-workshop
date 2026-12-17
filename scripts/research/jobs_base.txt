@@ -1,0 +1,4 @@
+# label curators (2-fold, 512x336) and the DUTS base; run before jobs_main/jobs_duts
+curA      --mode full --steps 3000 --W 512 --H 336 --train_list splits/cur_A.txt --eval_list splits/cur_B.txt --save_pred preds/curA_on_B.npy --out runs/cur
+curB      --mode full --steps 3000 --W 512 --H 336 --train_list splits/cur_B.txt --eval_list splits/cur_A.txt --save_pred preds/curB_on_A.npy --out runs/cur
+duts_base --mode scratch --train_root duts --train_mask_dir mask --train_ext .jpg --train_list splits/duts_train.txt --steps 20000 --bs 16 --lr 5e-4 --save_ckpt exp/unet_duts.pth --out runs/base

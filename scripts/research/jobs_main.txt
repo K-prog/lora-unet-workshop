@@ -1,0 +1,48 @@
+# name  train.py args          (384x256, bs 8, 2000 steps unless noted; eval = fixed clean valid+test set)
+# --- baselines: what do we get without LoRA? ---
+zeroshot        --mode zeroshot --out runs/main
+full_n500       --mode full --out runs/main
+scratch_n500    --mode scratch --out runs/main
+head_n500       --mode head --out runs/main
+bnonly_n500     --mode bn --out runs/main
+# --- LoRA rank sweep (all convs, BN running stats adapt) ---
+lora_r1         --mode lora --rank 1 --out runs/main
+lora_r2         --mode lora --rank 2 --out runs/main
+lora_r4         --mode lora --rank 4 --out runs/main
+lora_r8         --mode lora --rank 8 --out runs/main
+lora_r16        --mode lora --rank 16 --out runs/main
+lora_r32        --mode lora --rank 32 --out runs/main
+lora_r64        --mode lora --rank 64 --out runs/main
+# --- LoRA learning rate (r8) ---
+lora_r8_lr3e-4  --mode lora --rank 8 --lr 3e-4 --out runs/main
+lora_r8_lr3e-3  --mode lora --rank 8 --lr 3e-3 --out runs/main
+lora_r8_lr1e-2  --mode lora --rank 8 --lr 1e-2 --out runs/main
+# --- BatchNorm handling (r8) ---
+lora_r8_bnfrozen --mode lora --rank 8 --bn frozen --out runs/main
+lora_r8_bntrain  --mode lora --rank 8 --bn train --out runs/main
+# --- where to put LoRA (r8) ---
+lora_r8_enc     --mode lora --rank 8 --targets encoder --out runs/main
+lora_r8_dec     --mode lora --rank 8 --targets decoder --out runs/main
+lora_r8_mid     --mode lora --rank 8 --targets bottleneck --out runs/main
+# --- how many images? (LoRA r8 vs full FT vs scratch) ---
+lora_r8_n25     --mode lora --rank 8 --n_train 25 --out runs/main
+lora_r8_n50     --mode lora --rank 8 --n_train 50 --out runs/main
+lora_r8_n100    --mode lora --rank 8 --n_train 100 --out runs/main
+lora_r8_n200    --mode lora --rank 8 --n_train 200 --out runs/main
+full_n25        --mode full --n_train 25 --out runs/main
+full_n50        --mode full --n_train 50 --out runs/main
+full_n100       --mode full --n_train 100 --out runs/main
+full_n200       --mode full --n_train 200 --out runs/main
+scratch_n50     --mode scratch --n_train 50 --out runs/main
+scratch_n200    --mode scratch --n_train 200 --out runs/main
+# --- Colab budget: how few steps do we need? ---
+lora_r8_s250    --mode lora --rank 8 --steps 250 --out runs/main
+lora_r8_s500    --mode lora --rank 8 --steps 500 --out runs/main
+lora_r8_s1000   --mode lora --rank 8 --steps 1000 --out runs/main
+full_s500       --mode full --steps 500 --out runs/main
+full_s1000      --mode full --steps 1000 --out runs/main
+# --- seed repeats for the headline comparison ---
+full_n500_s1    --mode full --seed 1 --out runs/main
+lora_r8_s1      --mode lora --rank 8 --seed 1 --out runs/main
+lora_r4_s1      --mode lora --rank 4 --seed 1 --out runs/main
+head_n500_s1    --mode head --seed 1 --out runs/main

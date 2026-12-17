@@ -1,0 +1,2 @@
+scratch_n25 --mode scratch --n_train 25 --out runs/main
+scratch_n100 --mode scratch --n_train 100 --out runs/main
