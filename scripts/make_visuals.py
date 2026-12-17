@@ -249,7 +249,6 @@ def rank_dial():
         ax.scatter([px(1) + 0.25], [py(0.858)], s=90, color=CARVANA)
         text(ax, px(1) + 0.45, py(0.858), "Carvana base (cars)", 15, weight="bold", ha="left")
 
-
     animate("rank_dial", draw, 8.6)
 
 
@@ -524,8 +523,7 @@ def record(base):
 
     importlib.import_module("lora_workshop.train").tqdm = spy
     train(model, train_x, train_y, steps=500)
-    np.savez_compressed(path, probs=np.stack(probs), iou=ious, masks=eval_y[:8].cpu().numpy(),
-                        images=eval_x[:8].permute(0, 2, 3, 1).cpu().numpy())
+    np.savez_compressed(path, probs=np.stack(probs), iou=ious, images=eval_x[:8].permute(0, 2, 3, 1).cpu().numpy())
     return np.load(path)
 
 

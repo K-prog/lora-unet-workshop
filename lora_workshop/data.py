@@ -21,7 +21,8 @@ def download(filename):
     path = os.path.join(CACHE, filename)
     if not os.path.exists(path):
         print(f"downloading {filename} ...")
-        urllib.request.urlretrieve(f"{RELEASE}/{filename}", path)
+        urllib.request.urlretrieve(f"{RELEASE}/{filename}", path + ".part")
+        os.replace(path + ".part", path)  # an interrupted download never looks like the finished file
     return path
 
 

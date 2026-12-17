@@ -24,7 +24,8 @@ uv run jupyter lab notebooks/
 ```
 
 `uv` installs everything on the first run. The code picks the best device it finds: NVIDIA GPU, Apple GPU, or CPU.
-On CPU, notebook 00 is fine, but 500 training steps take about an hour: set `STEPS` to ~50 or use Colab.
+On CPU, notebook 00 is fine, but 500 training steps take about an hour. Use Colab, or set `STEPS = 50` for a rough
+run: the IoU then reaches about 0.55 on Carvana and 0.82 on DUTS.
 
 Data and weights download on first use from the [v1.0 release](#release-assets) into `~/.cache/lora_workshop`.
 
@@ -38,7 +39,7 @@ lora_workshop/        all code the notebooks use
   train.py            load_unet, train (AMP), predict, iou
   viz.py              plots: samples, predictions, losses, scores; show_image / show_gif; the colour palette
 notebooks/            00, 01, 02
-assets/memes/         memes used in the notebooks
+assets/memes/         memes used in the notebooks (scripts/make_memes.py)
 assets/visuals/       animations used in the notebooks (scripts/make_visuals.py)
 assets/curation/      accepted / rejected label examples
 results/runs/         one JSON per research run (args, IoU, params, time, memory, IoU curve)
@@ -68,7 +69,8 @@ We only use the Tooth polygons.
 | Eval | all clean DentalAI valid + test images | **165** |
 | Train | best 500 of the 644 clean train images (label agreement, then resolution and sharpness), shuffled so the first *n* are a random subset | **500** |
 
-Accepted: [assets/curation/accepted_samples.jpg](assets/curation/accepted_samples.jpg) ·
+Accepted (the first 24 training images):
+[assets/curation/accepted_samples.jpg](assets/curation/accepted_samples.jpg) ·
 rejected (cyan = label, red = curator prediction): [assets/curation/rejected_samples.jpg](assets/curation/rejected_samples.jpg)
 
 Metric: **IoU** of predicted vs true tooth pixels, pooled over the 165 eval images.
@@ -82,6 +84,8 @@ Same architecture for both: [milesial/Pytorch-UNet](https://github.com/milesial/
 |---|---|---|---|
 | `unet_carvana.pth` | cars on a studio background ([Carvana](https://www.kaggle.com/c/carvana-image-masking-challenge)) | milesial's official checkpoint (2 epochs) | 0.245 |
 | `unet_duts.pth` | the main object in everyday photos ([DUTS](http://saliencydetection.net/duts/)) | trained by us from scratch on DUTS-TR (10,553 images): 384x256, 20k steps, batch 16, AdamW lr 5e-4 + cosine, CE + Dice, same augmentations, bf16. 68 min on an RTX 4000 Ada | 0.369 (finds the mouth, not the teeth) |
+
+On the released dataset the notebooks print slightly higher zero-shot values: 0.252 and 0.376.
 
 ## LoRA implementation
 
@@ -102,7 +106,7 @@ LoRA on a subset of layers); the fused form gives the same IoU (0.9077 both).
 
 IoU on the 165 eval images. 384x256, batch 8, 2000 steps, AdamW, warm-up + cosine, one seed unless two values are shown
 (seed 0 / seed 1). LoRA lr 3e-3 on DUTS; on Carvana lr 1e-3 unless noted. Full fine-tuning and scratch: lr 3e-4.
-Every number comes from `results/runs/`.
+Head only and BatchNorm only: lr 1e-3. Every number comes from `results/runs/`.
 
 ![IoU vs training images and vs LoRA rank](results/figures/results.png)
 
@@ -140,6 +144,7 @@ Every number comes from `results/runs/`.
 | 64 | 3,737,408 (12%) | **0.890** | 0.849 | **0.912** |
 
 On the car base, high ranks need the lower learning rate. At 3e-3 they get worse.
+The two rank-8 values at lr 3e-3 are the two-conv and the fused LoRA form (see above), both with seed 0.
 
 **Learning rate** (LoRA r8)
 
@@ -183,8 +188,9 @@ On the car base, high ranks need the lower learning rate. At 3e-3 they get worse
 
 - Merging LoRA changes IoU by 6e-5 (at most 9e-4 over all LoRA runs).
 - Package check (fp16 + GradScaler, as on a T4): DUTS LoRA r8, 1000 steps = 0.903, merged 0.903, 127 s on the Ada.
-- Notebooks (500 steps, LoRA lr 3e-3, ~48 s per run on the Ada, range over 2-3 reruns): Carvana r8 0.812-0.816,
-  50 images 0.814-0.819, r1 0.776-0.790; DUTS r8 0.894-0.896, 50 images 0.874-0.878, r1 0.879-0.884.
+- Notebooks (500 steps, LoRA lr 3e-3, ~48 s per run on the Ada). Training is not seeded, so every run differs a little.
+  Range over our runs (reruns, the saved notebook outputs, the recorded GIFs): Carvana r8 0.806-0.823,
+  50 images 0.813-0.819, r1 0.776-0.790; DUTS r8 0.894-0.897, 50 images 0.874-0.878, r1 0.879-0.884.
 
 ### Takeaways
 
@@ -192,7 +198,8 @@ On the car base, high ranks need the lower learning rate. At 3e-3 they get worse
 2. **LoRA = full fine-tuning on a good base** with 1.5% of the params, slightly better with 25 images.
 3. **Rank barely matters on a good base** (r1 0.902 vs r64 0.912). On the car base, rank 1 is too small (0.855) and rank 4-8 is
    enough (0.89).
-4. **LoRA needs ~10x the learning rate** of full fine-tuning (3e-3 vs 3e-4).
+4. **LoRA needs a high learning rate:** 3e-3, 10x the 3e-4 we used for full fine-tuning. At 3e-4, LoRA on Carvana only
+   reaches 0.821.
 5. **Encoder LoRA ≈ all layers**; decoder-only is clearly worse. Head-only fails: the features must adapt.
 6. **Small model, small savings:** memory and time barely drop because activations dominate. The big savings come with
    billion-parameter models.
@@ -201,8 +208,9 @@ On the car base, high ranks need the lower learning rate. At 3e-3 they get worse
 ## Reproduce the research
 
 `scripts/research/` holds the scripts behind every number. They were written for our GPU pod and use hard-coded paths
-under `/workspace/lora_workshop` (`data_raw/`, `data_proc/`, `splits/`, `exp/` = these scripts + base weights,
-`code/unet/` = a milesial clone, `runs/`, `logs/`). Adjust the paths to run them elsewhere.
+under `/workspace/lora_workshop` (`data_raw/`, `data_proc/`, `duts/` = DUTS-TR as `img/` + `mask/`, `splits/`, `preds/`,
+`exp/` = these scripts + base weights, `code/unet/` = a milesial clone, `runs/`, `logs/`). Adjust the paths to run them
+elsewhere. `curate.py` and `rej_grid.py` also need `scipy`.
 
 | Step | Command (from `/workspace/lora_workshop`) | Output |
 |---|---|---|

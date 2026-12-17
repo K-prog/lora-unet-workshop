@@ -38,9 +38,10 @@ def loss_fn(logits, target):
 def train(model, images, masks, steps, lr=3e-3):
     """Train the weights that have requires_grad=True. Returns the loss of each step."""
     opt = torch.optim.Adam([p for p in model.parameters() if p.requires_grad], lr=lr)
-    # lr: warm up over 100 steps, then cosine decay to 0
+    # lr: warm up over 100 steps (fewer in a short run), then cosine decay to 0
+    warmup = min(100, steps / 5)
     sched = torch.optim.lr_scheduler.LambdaLR(
-        opt, lambda s: min(1, (s + 1) / 100) * 0.5 * (1 + math.cos(math.pi * s / steps)))
+        opt, lambda s: min(1, (s + 1) / warmup) * 0.5 * (1 + math.cos(math.pi * s / steps)))
     # float16 can underflow small gradients: the scaler multiplies the loss up first
     scaler = torch.amp.GradScaler(enabled=OLD_GPU)
 
