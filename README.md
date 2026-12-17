@@ -10,19 +10,21 @@ The hands-on part of a LoRA workshop. Three short notebooks teach a 31 M-paramet
 | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/K-prog/lora-unet-workshop/blob/main/notebooks/02_lora_on_duts.ipynb) `02_lora_on_duts` | Same runs on a better base, then save and merge the adapter. | ~25 min |
 | | Questions | ~5 min |
 
-Each training run is 500 steps: ~50 s on an RTX 4000 Ada, ~2-3 min on a Colab T4.
+Each training run is 500 steps: ~50 s on an RTX 4000 Ada, ~2-3 min on a Colab T4 (estimate), ~6-7 min on an Apple M5.
 
 ## Quickstart
 
 **Colab:** click a badge, then *Runtime > Change runtime type > T4 GPU*. The first cell clones this repo.
 
-**Local** (NVIDIA GPU recommended):
+**Your own machine** (Linux, Windows or Mac), with [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
 git clone https://github.com/K-prog/lora-unet-workshop && cd lora-unet-workshop
-pip install -r requirements.txt jupyter
-jupyter notebook notebooks/
+uv run jupyter lab notebooks/
 ```
+
+`uv` installs everything on the first run. The code picks the best device it finds: NVIDIA GPU, Apple GPU, or CPU.
+On CPU, notebook 00 is fine, but 500 training steps take about an hour: set `STEPS` to ~50 or use Colab.
 
 Data and weights download on first use from the [v1.0 release](#release-assets) into `~/.cache/lora_workshop`.
 
@@ -30,13 +32,14 @@ Data and weights download on first use from the [v1.0 release](#release-assets) 
 
 ```
 lora_workshop/        all code the notebooks use
-  data.py             download + load the teeth set onto the GPU, GPU augmentations
+  data.py             pick the device, download + load the teeth set, augmentations
   unet.py             milesial UNet, trimmed to our configuration
   lora.py             LoRAConv2d, add_lora, merge_lora, lora_state_dict, count_params
   train.py            load_unet, train (AMP), predict, iou
-  viz.py              plots: samples, predictions, losses, scores, UNet / LoRA diagrams
+  viz.py              plots: samples, predictions, losses, scores; show_image / show_gif; the colour palette
 notebooks/            00, 01, 02
 assets/memes/         memes used in the notebooks
+assets/visuals/       animations used in the notebooks (scripts/make_visuals.py)
 assets/curation/      accepted / rejected label examples
 results/runs/         one JSON per research run (args, IoU, params, time, memory, IoU curve)
 results/figures/      README figure (scripts/make_figures.py)
@@ -209,6 +212,8 @@ under `/workspace/lora_workshop` (`data_raw/`, `data_proc/`, `splits/`, `exp/` =
 
 Then `python scripts/make_release_data.py /workspace/lora_workshop` builds the dataset zip and
 `python scripts/make_figures.py` (from the repo root) redraws the figure.
+`python scripts/make_visuals.py` redraws the animations in `assets/visuals/` (`training_progress` trains LoRA for
+500 steps and records it, so it needs a GPU the first time).
 
 ## Release assets
 

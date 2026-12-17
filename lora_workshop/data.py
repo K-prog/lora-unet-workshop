@@ -1,4 +1,4 @@
-"""Download the workshop files and load the teeth dataset onto the GPU."""
+"""Download the workshop files and load the teeth dataset."""
 
 import os
 import urllib.request
@@ -11,7 +11,8 @@ from PIL import Image
 
 RELEASE = "https://github.com/K-prog/lora-unet-workshop/releases/download/v1.0"
 CACHE = os.path.expanduser("~/.cache/lora_workshop")
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+# the fastest device this machine has: NVIDIA GPU, Apple GPU, or plain CPU
+DEVICE = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 
 
 def download(filename):
@@ -27,7 +28,7 @@ def download(filename):
 def load_teeth(split, n=None):
     """split "train" (500 images) or "eval" (165); n = keep only the first n (the list is shuffled).
 
-    Returns images (N, 3, 256, 384) uint8 and masks (N, 256, 384) bool, on the GPU.
+    Returns images (N, 3, 256, 384) uint8 and masks (N, 256, 384) bool, on DEVICE.
     """
     root = os.path.join(CACHE, "teeth")
     if not os.path.exists(root):
@@ -41,7 +42,7 @@ def load_teeth(split, n=None):
 
 
 def augment(images, masks):
-    """Random flip, zoom/rotate/shift and brightness/contrast/tint, on the GPU.
+    """Random flip, zoom/rotate/shift and brightness/contrast/tint.
 
     Returns images as floats in [0, 1] and masks as 0/1 class ids.
     """

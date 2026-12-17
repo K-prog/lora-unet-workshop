@@ -1,0 +1,27 @@
+[project]
+name = "lora-unet-workshop"
+version = "1.0.0"
+description = "Hands-on LoRA workshop: teach a UNet to segment teeth"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.4",
+    "numpy",
+    "pillow",
+    "matplotlib",
+    "tqdm",
+    "jupyterlab",
+    "ipywidgets",
+]
+
+[tool.uv]
+package = false
+
+# Linux / Windows: PyTorch built for NVIDIA GPUs (also runs on CPU). Mac: the normal build.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cuda", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cuda"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

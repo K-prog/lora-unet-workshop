@@ -10,8 +10,9 @@ from tqdm.auto import tqdm
 from .data import DEVICE, augment, download
 from .unet import UNet
 
-# half precision for speed: bfloat16 on newer GPUs, float16 (+ loss scaling) on older ones like Colab's T4
-AMP_DTYPE = torch.bfloat16 if DEVICE == "cuda" and torch.cuda.is_bf16_supported() else torch.float16
+# half precision for speed: bfloat16, or float16 (+ loss scaling) on older NVIDIA GPUs like Colab's T4
+OLD_GPU = DEVICE == "cuda" and not torch.cuda.is_bf16_supported(including_emulation=False)
+AMP = dict(device_type=DEVICE, dtype=torch.float16 if OLD_GPU else torch.bfloat16, enabled=DEVICE != "cpu")
 
 
 def load_unet(weights):
@@ -41,7 +42,7 @@ def train(model, images, masks, steps, lr=3e-3):
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: min(1, (s + 1) / 100) * 0.5 * (1 + math.cos(math.pi * s / steps)))
     # float16 can underflow small gradients: the scaler multiplies the loss up first
-    scaler = torch.amp.GradScaler(enabled=AMP_DTYPE == torch.float16)
+    scaler = torch.amp.GradScaler(enabled=OLD_GPU)
 
     model.train()
     losses = []
@@ -49,7 +50,7 @@ def train(model, images, masks, steps, lr=3e-3):
     for _ in tqdm(range(steps), desc="training"):
         idx = torch.randint(0, len(images), (8,), device=images.device)  # random batch of 8
         x, y = augment(images[idx], masks[idx])
-        with torch.autocast("cuda", dtype=AMP_DTYPE):
+        with torch.autocast(**AMP):
             logits = model(x)
         loss = loss_fn(logits.float(), y)
 
@@ -69,7 +70,7 @@ def predict(model, images):
     model.eval()
     out = []
     for i in range(0, len(images), 16):
-        with torch.autocast("cuda", dtype=AMP_DTYPE):
+        with torch.autocast(**AMP):
             out.append(model(images[i:i + 16].float() / 255).float().softmax(1)[:, 1])
     return torch.cat(out)
 
