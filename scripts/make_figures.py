@@ -30,9 +30,9 @@ panels = [  # solid = LoRA, dashed = all weights trained
          ["lora_r8_lr3e-3_n50", "lora_r8_lr3e-3_n200", "lora_r8_lr3e-3"]),
     ]),
     ("Higher LoRA rank (500 images)", "LoRA rank", R, [
-        ("DUTS base (lr 3e-3)", DUTS, "-", R[:6], [f"d_lora_r{r}" for r in (1, 2, 4)] + ["d_lora_r8_n500"]
-         + [f"d_lora_r{r}" for r in (16, 32)]),
-        ("Carvana base (lr 1e-3)", CARVANA, "-", R, [f"lora_r{r}" for r in R]),
+        ("DUTS base", DUTS, "-", R, [f"d_lora_r{r}" for r in (1, 2, 4)] + ["d_lora_r8_n500"]
+         + [f"d_lora_r{r}" for r in (16, 32, 64)]),
+        ("Carvana base", CARVANA, "-", R, [f"lora_r{r}_lr3e-3_rank" for r in R]),
     ]),
 ]
 
@@ -48,7 +48,7 @@ for ax, (title, xlabel, ticks, lines) in zip(axes, panels):
     ax.set_title(title, loc="left", fontsize=18, pad=12)
     ax.minorticks_off()
     ax.margins(y=0.1)
-    ax.legend(frameon=False, fontsize=13, loc="lower right")
+    ax.legend(frameon=False, fontsize=13, loc="lower right" if len(lines) > 2 else "lower center")
 os.makedirs("results/figures", exist_ok=True)
 plt.tight_layout(w_pad=3)
 plt.savefig("results/figures/results.png", dpi=130)

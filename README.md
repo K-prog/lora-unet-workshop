@@ -129,15 +129,17 @@ Every number comes from `results/runs/`.
 
 **LoRA rank** (500 images)
 
-| Rank | Trainable params | Carvana (lr 1e-3) | DUTS |
-|---|---|---|---|
-| 1 | 58,397 (0.19%) | 0.812 | 0.902 |
-| 2 | 116,794 | 0.835 | 0.903 |
-| 4 | 233,588 | 0.859 / 0.858 | 0.904 |
-| 8 | 467,176 (1.5%) | 0.874 / 0.877 | 0.908 |
-| 16 | 934,352 | 0.885 | 0.908 |
-| 32 | 1,868,704 (6.0%) | 0.889 | **0.910** |
-| 64 | 3,737,408 | 0.890 | |
+| Rank | Trainable params | Carvana (lr 1e-3) | Carvana (lr 3e-3) | DUTS (lr 3e-3) |
+|---|---|---|---|---|
+| 1 | 58,397 (0.19%) | 0.812 | 0.855 | 0.902 |
+| 2 | 116,794 | 0.835 | 0.876 | 0.903 |
+| 4 | 233,588 | 0.859 / 0.858 | 0.889 | 0.904 |
+| 8 | 467,176 (1.5%) | 0.874 / 0.877 | **0.890** / 0.888 | 0.908 |
+| 16 | 934,352 | 0.885 | 0.878 | 0.908 |
+| 32 | 1,868,704 (6.0%) | 0.889 | 0.870 | 0.910 |
+| 64 | 3,737,408 (12%) | **0.890** | 0.849 | **0.912** |
+
+On the car base, high ranks need the lower learning rate. At 3e-3 they get worse.
 
 **Learning rate** (LoRA r8)
 
@@ -188,7 +190,8 @@ Every number comes from `results/runs/`.
 
 1. **The base matters most.** Carvana + LoRA < training from scratch; DUTS + LoRA > scratch at every data size.
 2. **LoRA = full fine-tuning on a good base** with 1.5% of the params, slightly better with 25 images.
-3. **Rank barely matters on a good base** (r1 0.902 vs r32 0.910), a lot on a far-away one (Carvana r1 0.812 vs r64 0.890).
+3. **Rank barely matters on a good base** (r1 0.902 vs r64 0.912). On the car base, rank 1 is too small (0.855) and rank 4-8 is
+   enough (0.89).
 4. **LoRA needs ~10x the learning rate** of full fine-tuning (3e-3 vs 3e-4).
 5. **Encoder LoRA ≈ all layers**; decoder-only is clearly worse. Head-only fails: the features must adapt.
 6. **Small model, small savings:** memory and time barely drop because activations dominate. The big savings come with
@@ -207,7 +210,7 @@ under `/workspace/lora_workshop` (`data_raw/`, `data_proc/`, `splits/`, `exp/` =
 | 2. Splits | `python exp/make_splits.py` | curator folds `cur_A/B.txt`, `duts_train.txt` |
 | 3. Curators + DUTS base | `bash exp/queue.sh exp/jobs_base.txt 3` | out-of-fold predictions, `unet_duts.pth` |
 | 4. Curate | `python exp/curate.py` | `splits/eval.txt`, `train_pool.txt`, `rejected.txt` |
-| 5. Experiments | `bash exp/queue.sh exp/jobs_main.txt 4`, `jobs_fill.txt`, `jobs_duts.txt`, then `jobs_fused.txt` with parallel = 1 | `runs/*/<name>.json` |
+| 5. Experiments | `bash exp/queue.sh exp/jobs_main.txt 4`, `jobs_fill.txt`, `jobs_duts.txt`, then `jobs_fused.txt` and `jobs_rank.txt` with parallel = 1 | `runs/*/<name>.json` |
 | 6. Summary | `python exp/summary.py runs/main` | one line per run |
 
 Then `python scripts/make_release_data.py /workspace/lora_workshop` builds the dataset zip and

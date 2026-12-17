@@ -1,0 +1,8 @@
+lora_r1_lr3e-3_rank --mode lora --impl fused --rank 1 --lr 3e-3 --out runs/rank_lr3e-3
+lora_r2_lr3e-3_rank --mode lora --impl fused --rank 2 --lr 3e-3 --out runs/rank_lr3e-3
+lora_r4_lr3e-3_rank --mode lora --impl fused --rank 4 --lr 3e-3 --out runs/rank_lr3e-3
+lora_r8_lr3e-3_rank --mode lora --impl fused --rank 8 --lr 3e-3 --out runs/rank_lr3e-3
+lora_r16_lr3e-3_rank --mode lora --impl fused --rank 16 --lr 3e-3 --out runs/rank_lr3e-3
+lora_r32_lr3e-3_rank --mode lora --impl fused --rank 32 --lr 3e-3 --out runs/rank_lr3e-3
+lora_r64_lr3e-3_rank --mode lora --impl fused --rank 64 --lr 3e-3 --out runs/rank_lr3e-3
+d_lora_r64 --mode lora --impl fused --rank 64 --lr 3e-3 --init exp/unet_duts.pth --out runs/duts

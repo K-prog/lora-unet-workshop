@@ -88,13 +88,13 @@ def save_gif(name, frames, hold=1.5, tol=0):
     """
     sample = Image.fromarray(np.concatenate(frames[::max(1, len(frames) // 8)], 1))
     palette = sample.quantize(255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    colors = np.array(palette.getpalette()).reshape(-1, 3)
+    colors = np.resize(palette.getpalette(), (256, 3))  # newer Pillow returns fewer than 256 colours
     colors[colors.min(1) > 246] = 255  # keep white clean
     colors[255] = (255, 0, 255)        # index 255 will mean "transparent": no pixel may use it
     spare = np.abs(colors[:255] - colors[255]).sum(1).argmin()
     palette.putpalette(colors.flatten().tolist())
     idx = [np.asarray(Image.fromarray(f).quantize(palette=palette, dither=Image.Dither.NONE)) for f in frames]
-    idx = [np.where(i == 255, spare, i) for i in idx]
+    idx = [np.where(i == 255, spare, i).astype(np.uint8) for i in idx]
     shown, out = colors[idx[0]], [idx[0]]
     for n, i in enumerate(idx[1:], 2):
         changed = np.abs(colors[i] - shown).sum(-1) > (tol if n < len(idx) else 0)
@@ -179,12 +179,12 @@ def rank_dial():
     run = {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob("results/runs/*/*.json")}
     ranks = [1, 2, 4, 8, 16, 32, 64]
     duts = [run[n]["iou"] for n in ("d_lora_r1", "d_lora_r2", "d_lora_r4", "d_lora_r8_n500", "d_lora_r16",
-                                    "d_lora_r32")]
-    carvana = [run[f"lora_r{r}"]["iou"] for r in ranks]
+                                    "d_lora_r32", "d_lora_r64")]
+    carvana = [run[f"lora_r{r}_lr3e-3_rank"]["iou"] for r in ranks]
     per_rank, total = run["lora_r1"]["trainable"], run["lora_r1"]["total"]
     gx, gy, gw, gh = 3.9, 3.0, 3.2, 2.2    # the B @ A outline
     cx, cy, cw, ch = 9.1, 1.5, 5.7, 4.9    # the chart
-    lo, hi = 0.79, 0.925
+    lo, hi = 0.838, 0.925
 
     def px(i):
         return cx + 0.35 + i * (cw - 0.7) / 6
@@ -209,7 +209,8 @@ def rank_dial():
         pos = sum(ease(t, 1.2 * i, 1.2 * i + 0.6) for i in range(1, 7))  # which rank we are at, 0..6
         end = ease(t, 8.0, 8.5)
         text(ax, 0.8, 8.35, "Rank: how thick are B and A?", 27, weight="bold", ha="left")
-        text(ax, 0.8, 7.62, "More rank = more numbers to train. Does the score follow?", 16.5, GREY, ha="left")
+        text(ax, 0.8, 7.62, "More rank = more numbers to train. Does the score follow?", 16.5, GREY, 1 - end, ha="left")
+        text(ax, 0.8, 7.62, "Good base: rank barely matters. Car base: best at rank 4-8, worse above", 16.5, LORA, end, "bold", "left")
 
         # left: B and A get thicker
         th = max(0.022 * 2 ** pos, 0.045)
@@ -232,8 +233,8 @@ def rank_dial():
         text(ax, 0.8, 0.7, f"{n / total:.1%} of the UNet's {total / 1e6:.1f} M weights", 15, GREY, ha="left")
 
         # right: the IoU we measured at each rank
-        text(ax, cx - 0.65, cy + ch + 0.42, "tooth IoU after training (500 images, 2000 steps)", 14, GREY, ha="left")
-        for v in (0.80, 0.84, 0.88, 0.92):
+        text(ax, cx - 0.65, cy + ch + 0.42, "tooth IoU (500 images, 2000 steps, lr 3e-3)", 14, GREY, ha="left")
+        for v in (0.84, 0.86, 0.88, 0.90, 0.92):
             ax.plot([cx, cx + cw], [py(v), py(v)], color="#e3e8ee", lw=1.2, zorder=0)
             text(ax, cx - 0.15, py(v), f"{v:.2f}", 14, GREY, ha="right")
         for i, r in enumerate(ranks):
@@ -243,15 +244,11 @@ def rank_dial():
         ax.plot([px(pos)] * 2, [cy, cy + ch], color=LORA, lw=1.5, alpha=0.5 * (1 - end), zorder=1)
         curve(ax, duts, pos, DUTS, dy=-0.36)
         curve(ax, carvana, pos, CARVANA, dy=-0.36, dx=0.12, ha="left")
-        ax.scatter([px(0) + 0.1], [py(duts[0]) + 0.5], s=90, color=DUTS)
-        text(ax, px(0) + 0.3, py(duts[0]) + 0.5, "DUTS base (similar task)", 15, weight="bold", ha="left")
-        ax.scatter([px(3) + 0.25], [py(0.86)], s=90, color=CARVANA)
-        text(ax, px(3) + 0.45, py(0.86), "Carvana base (cars)", 15, weight="bold", ha="left")
+        ax.scatter([px(0) + 0.1], [py(duts[0]) + 0.75], s=90, color=DUTS)
+        text(ax, px(0) + 0.3, py(duts[0]) + 0.75, "DUTS base (similar task)", 15, weight="bold", ha="left")
+        ax.scatter([px(1) + 0.25], [py(0.858)], s=90, color=CARVANA)
+        text(ax, px(1) + 0.45, py(0.858), "Carvana base (cars)", 15, weight="bold", ha="left")
 
-        # the takeaway
-        text(ax, 11.3, py(0.838), "IoU gain, lowest → highest rank", 14, GREY, end, ha="left")
-        text(ax, 11.3, py(0.824), f"DUTS  {duts[5] - duts[0]:+.3f}", 18, alpha=end, weight="bold", ha="left")
-        text(ax, 11.3, py(0.809), f"Carvana  {carvana[6] - carvana[0]:+.3f}", 18, alpha=end, weight="bold", ha="left")
 
     animate("rank_dial", draw, 8.6)
 
