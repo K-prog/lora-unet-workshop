@@ -113,99 +113,207 @@ def save_gif(name, frames, hold=1.5, tol=0):
 # ---------------------------------------------------------------- 1. the LoRA idea
 
 def lora_idea():
-    out_ch, in_ch, k, rank = 1024, 1024, 3, 8  # down4, 2nd conv
+    from matplotlib.colors import to_rgb
+
+    out_ch, in_ch, k, rank = 1024, 1024, 3, 8  # down4.maxpool_conv.1.double_conv.3: the 2nd conv of block down4
     in_size = in_ch * k * k                    # one filter laid out flat = one row of W
     n_w, n_ba = out_ch * in_size, rank * (out_ch + in_size)
-    shape = f"{out_ch:,} × {in_ch:,} × {k} × {k}"
+    Co, Ci, K1, K2 = (rf"$\mathregular{{{s}}}$" for s in ("C_{out}", "C_{in}", "k_1", "k_2"))
+    dims = [(Co, f"{out_ch:,}"), (Ci, f"{in_ch:,}"), (K1, str(k)), (K2, str(k))]
     x0, y0, w, h = 0.8, 2.9, 5.9, 3.0   # W
     x1 = 9.3                            # where B @ A appears
-    stacks = [(x0, "filter 1"), (x0 + 1.95, "filter 2"), (x0 + 4.45, f"filter {out_ch:,}")]
-    sy, c0, off = 3.95, 0.35, 0.2       # a stack: bottom, cell size, shift from one grid to the next
-    tints = [FROZEN, "#abbacc", "#93a3b8"]          # the grids drawn per filter: input channel 1, 2 and the last
-    lane, ly, c1 = [7.3, 9.74, 12.86], 4.35, 0.26   # where filter 1 is laid out: x of each grid, y, cell size
-    captions = [(0.0, "A real layer of our UNet: down4, 2nd conv (1,024 → 1,024 channels, 3 × 3 kernel)"),
-                (2.8, "Flatten: lay the numbers of one filter out in a row"),
-                (5.8, f"One row per filter: the kernel is now a matrix W, {out_ch:,} × {in_size:,}"),
-                (8.4, "Add two thin matrices next to it: B and A, rank r = 8"),
-                (10.2, "Multiply them: B · A is as big as W"),
-                (12.2, "Add it on top of W. Only B and A were trained"),
-                (14.4, f"Reshape back to {shape}: a normal conv kernel again")]
+    # the kernel: per filter a stack of 3 x 3 grids. They sit on whole pixels (1 px = 1/75): see grid()
+    stacks = [(1.28, "filter 1"), (3.04, "filter 2"), (5.08, f"filter {out_ch:,}")]
+    sy, c0, shift = 3.92, 0.36, 0.2     # a stack: bottom, cell size, shift from one grid to the next
+    tints = [FROZEN, "#abbacc", "#93a3b8"]        # the grids drawn per filter: input channel 1, 2 and the last
+    lane, ly, c1 = [7.2, 9.7, 12.8], 4.48, 20 / 75   # where filter 1 is laid out: x of each grid, y, cell size
+    levels = [0, 1, 2, 3, 4, 3, 2, 1, 0]          # the 9 UNet blocks, as in unet.gif; down4 is the lowest
+    chain = [("max-pool", 1.25), ("conv 3 × 3", 1.41), ("BN", 0.53), ("ReLU", 0.75)]  # name, width when drawn
+    chain += chain[1:]                            # block down4 = max-pool, then DoubleConv
+    at = {"layer": 0.0, "kernel": 2.0, "cin": 3.7, "k": 5.3, "flat": 7.1, "w": 9.9, "ba": 12.2, "mul": 13.9,
+          "add": 15.7, "back": 17.7}              # when each step starts
+    captions = {"layer": "A real layer of our UNet: the 2nd conv 3 × 3 in encoder block down4",
+                "kernel": f"Its kernel: {Co} = {out_ch:,} filters, one per output channel",
+                "cin": f"Each filter: {Ci} = {in_ch:,} grids, one per input channel",
+                "k": f"Each grid: {K1} × {K2} = {k} × {k} numbers (height × width)",
+                "flat": "Flatten: lay the numbers of one filter out in a row",
+                "w": f"One row per filter: the kernel is now a matrix W, {out_ch:,} × {in_size:,}",
+                "ba": f"Add two thin matrices next to it: B and A, rank r = {rank}",
+                "mul": "Multiply them: B · A is as big as W",
+                "add": "Add it on top of W. Only B and A were trained",
+                "back": f"Reshape back to {Co} × {Ci} × {K1} × {K2}: a normal conv kernel again"}
+
+    def label(ax, x, y, s, *args, **kw):
+        """text() placed by its baseline: subscripts would shift a centred text."""
+        text(ax, x, y, s, *args, va="baseline", **kw)
+
+    def mix(color, a):
+        """color faded towards white. Used instead of alpha, so a faded grid still hides what is behind it."""
+        return tuple(1 - (1 - np.array(to_rgb(color))) * a)
+
+    def grid(ax, x, y, color, edge, fade, z):
+        """One 3 x 3 grid with its edge. Fill and lines share the zorder z, so a grid drawn later covers all of it."""
+        if fade > 0.01:
+            line = dict(color="white", lw=1, zorder=z, solid_capstyle="butt")
+            box(ax, x - 0.04, y - 0.04, 3 * c0 + 0.08, 3 * c0 + 0.08, mix(edge, fade), r=0.06, zorder=z)
+            ax.add_patch(Rectangle((x, y), 3 * c0, 3 * c0, fc=mix(color, fade), ec="none", zorder=z))
+            for d in (26.25 / 75, 54.25 / 75):  # pixels 26 and 54 of the grid's 81, from the left and from the top:
+                ax.plot([x + d] * 2, [y, y + 3 * c0], **line)             # 3 cells of 25 px between 3 px of line
+                ax.plot([x, x + 3 * c0], [y + 3 * c0 - d] * 2, **line)
+
+    def span(ax, a, b, alpha):
+        """A measuring line from a to b."""
+        if alpha > 0.01:
+            ax.add_patch(FancyArrowPatch(a, b, arrowstyle="|-|", mutation_scale=3.5, color=GREY, lw=1.3,
+                                         shrinkA=0, shrinkB=0, alpha=alpha))
+
+    def shape(ax, name, x, alpha):
+        """The kernel's shape: the symbols, and their numbers below. x: centre of the first column."""
+        label(ax, x0, 6.62, name, 20, INK, alpha, "bold", ha="left")
+        for n, (sym, num) in enumerate(dims):
+            cx = x + [0, 1.44, 2.58, 3.38][n]
+            label(ax, cx, 6.62, sym, 16, INK, alpha)
+            label(ax, cx, 6.2, num, 16, GREY, alpha)
+            if n:
+                for y in (6.62, 6.2):
+                    label(ax, x + [0.72, 2.16, 2.98][n - 1], y, "×", 16, GREY, alpha)
+
+    def where(ax, alpha):
+        """The UNet with this layer marked, and what is inside its block."""
+        blocks, x = [], 8.4
+        for lv in levels:  # a block = its 2 conv layers, drawn as slabs: more channels = wider
+            sw, sh, y = 0.008 * (64 * 2 ** lv) ** 0.5, 0.75 * 0.8 ** lv, 6.55 - [0, 0.55, 1.02, 1.42, 1.78][lv]
+            blocks.append((x + sw + 0.015, y, sh, 2 * sw + 0.03))
+            for n in (0, 1):
+                box(ax, x + n * (sw + 0.03), y - sh / 2, sw, sh, INK if lv == 4 and n else FROZEN, alpha, r=0.03)
+            x += 2 * sw + 0.03 + 0.35
+        for i in range(4):  # skip connections
+            (xa, y, sh, wa), (xb, _, _, wb) = blocks[i], blocks[8 - i]
+            ax.plot([xa + wa / 2 + 0.06, xb - wb / 2 - 0.06], [y + 0.3 * sh] * 2, color=GREY, lw=1,
+                    ls=(0, (4, 3)), alpha=alpha)
+        for (xa, ya, ha_, wa), (xb, yb, hb, wb) in zip(blocks, blocks[1:]):
+            s = 1 if yb > ya else -1
+            ax.plot([xa + wa / 2 + 0.05, xb - wb / 2 - 0.05], [ya + s * 0.2 * ha_, yb - s * 0.2 * hb], color=GREY,
+                    lw=1.2, alpha=alpha)
+        text(ax, blocks[1][0], 4.82, "encoder", 13, GREY, alpha)
+        text(ax, blocks[7][0], 4.82, "decoder", 13, GREY, alpha)
+        text(ax, blocks[4][0], 4.42, "down4", 13.5, INK, alpha, "bold")
+        arrow(ax, (blocks[4][0], 4.24), (blocks[4][0], 3.93), alpha=alpha)
+
+        # inside block down4
+        box(ax, 7.04, 2.35, 8.16, 1.55, "#eef1f5", alpha, r=0.12)
+        box(ax, 8.57, 2.47, 6.53, 1.1, "white", alpha, r=0.1)
+        text(ax, 7.19, 3.65, "down4", 13.5, INK, alpha, "bold", ha="left")
+        text(ax, 8.72, 3.33, "DoubleConv", 13, INK, alpha, "bold", ha="left")
+        x = 7.14
+        for n, (name, pw) in enumerate(chain):
+            this = n == 4  # the 2nd conv
+            pw += 0.14 * this
+            if n:
+                arrow(ax, (x - (0.24 if n == 1 else 0.15), 2.85), (x - 0.02, 2.85), alpha=alpha)
+            box(ax, x, 2.62, pw, 0.46, INK if this else FROZEN, alpha, r=0.1)
+            text(ax, x + pw / 2, 2.84, name, 12.5, "white" if this else INK, alpha, "bold" if this else "normal")
+            if this:
+                text(ax, x + pw / 2, 2.02, f"{in_ch:,} channels in → {out_ch:,} channels out", 13.5, INK, alpha)
+            x += pw + (0.26 if n == 0 else 0.17)
 
     def draw(ax, t):
+        def on(step, a=0.0, b=0.5):
+            """0 before the step, rising to 1 between a and b seconds into it."""
+            return ease(t, at[step] + a, at[step] + b)
+
         text(ax, 0.8, 8.35, "LoRA: freeze W, train two thin matrices", 27, weight="bold", ha="left")
-        text(ax, 0.8, 7.62, [c for s, c in captions if t >= s][-1], 16.5, GREY, ha="left")
+        label(ax, 0.8, 7.54, [captions[s] for s in at if t >= at[s]][-1], 16.5, GREY, ha="left")
+        where(ax, on("layer", 0, 0.6) * (1 - on("flat", 0, 0.4)))
+        tag = on("flat", 0.2, 0.6)  # a reminder of where we are, once the picture is gone
+        text(ax, 15.2, 7.99, "encoder block down4", 13.5, INK, tag, "bold", ha="right")
+        text(ax, 15.2, 7.63, "DoubleConv → 2nd conv 3 × 3", 12.5, GREY, tag, ha="right")
 
         # the kernel: per filter a stack of 3 x 3 grids. Shown at the start, and again at the end
-        back = ease(t, 14.4, 15.1)
-        start = ease(t, 0, 0.7) * (1 - ease(t, 6.7, 7.1))
-        fly, unroll, land = ease(t, 2.8, 3.6), ease(t, 4.0, 4.8), ease(t, 5.8, 6.6)  # what filter 1 does, see below
+        back, w_gone = on("back", 0.3, 0.8), 1 - on("back", 0, 0.45)  # W fades out, then the kernel fades in
+        start = on("kernel", 0, 0.6) * (1 - on("w", 0, 0.4))
+        fly, land = on("flat", 0.3, 1.1), on("w", 0, 0.8)  # what filter 1 does, see below
+        seen = 1 - on("flat", 0, 0.3)                      # the symbols are explained until then
+        room = on("k", 0, 0.3) * (1 - on("flat", 0.3, 0.6))  # the filter names step down to make room for k2
         for n, (sx, name) in enumerate(stacks):
-            alpha = start * (1 - 0.65 * fly * (n == 0)) + back  # filter 1 goes pale while its numbers are away
-            for i in (2, 1, 0):
-                x, y = sx + i * off, sy + i * off
-                box(ax, x - 0.04, y - 0.04, 3 * c0 + 0.08, 3 * c0 + 0.08, LORA if back else "white", alpha)  # its edge
-                matrix(ax, x, y, 3 * c0, 3 * c0, tints[i], alpha, cell=c0)
-            text(ax, sx + 1.5 * c0, sy - 0.32, name, 14, GREY, start + back)
-        text(ax, x0 + 3.92, sy + 0.7, "…", 24, GREY, start + back)
-        text(ax, x0, y0 + h + 0.32, "kernel", 20, alpha=start, weight="bold", ha="left")
-        text(ax, x0 + 1.5, y0 + h + 0.3, shape, 16, GREY, start, ha="left")
-        text(ax, x0, sy - 0.9, f"{out_ch:,} filters, one per output channel", 15, GREY, start, ha="left")
-        text(ax, x0, sy - 1.35, f"each filter: {in_ch:,} grids of {k} × {k}, one per input channel", 15, GREY,
-             start * ease(t, 0.9, 1.4), ha="left")
-        text(ax, x0, y0 + h + 0.32, "W′", 20, alpha=back, weight="bold", ha="left")
-        text(ax, x0 + 0.6, y0 + h + 0.3, shape, 16, GREY, back, ha="left")
+            fade = start * (1 - 0.6 * fly * (n == 0)) + back  # filter 1 goes pale while its numbers are away
+            for i in (2, 1, 0):  # back to front
+                grid(ax, sx + i * shift, sy + i * shift, tints[i], LORA if back else "white", fade, 1.2 if n else 1)
+            text(ax, sx + 1.5 * c0, sy - 0.36 - 0.44 * room, name, 14, GREY, start + back)
+        text(ax, (stacks[1][0] + stacks[2][0] + 3 * c0 + 2 * shift) / 2, sy + 0.7, "…", 24, GREY, start + back)
+        shape(ax, "kernel", 2.8, start)
+        shape(ax, "W′", 1.98, back)
 
-        # filter 1: its grids fly out, unroll into one row, and land as the first row of W
+        # what the symbols mean, one at a time
+        sx, right = stacks[0][0], stacks[2][0] + 3 * c0 + 2 * shift
+        top, mark = sy + 3 * c0 + 2 * shift, on("kernel", 0.6, 1.0) * seen
+        span(ax, (sx, sy - 1.12), (right, sy - 1.12), mark)  # across all filters
+        label(ax, (sx + right) / 2, sy - 1.48, f"{Co} = {out_ch:,} filters", 13.5, INK, mark)
+        mark = on("cin", 0, 0.4) * seen
+        span(ax, (sx - 0.1, top - 2 * shift + 0.1), (sx + 2 * shift - 0.1, top + 0.1), mark)  # into filter 1
+        label(ax, sx + 1.5 * c0 + shift, top + 0.3, f"{Ci} = {in_ch:,} grids", 13.5, INK, mark)
+        mark = on("k", 0.2, 0.5) * seen
+        span(ax, (sx - 0.14, sy), (sx - 0.14, sy + 3 * c0), mark)  # up and along its front grid
+        text(ax, sx - 0.38, sy + 1.5 * c0, f"{K1} = {k}", 13.5, INK, mark, rotation=90)
+        span(ax, (sx, sy - 0.14), (sx + 3 * c0, sy - 0.14), mark)
+        label(ax, sx + 1.5 * c0, sy - 0.46, f"{K2} = {k}", 13.5, INK, mark)
+
+        # filter 1: its grids fly out (passing behind the other filters), unroll into one row, and land as the
+        # first row of W
+        ux, uy = on("flat", 1.4, 1.9), on("flat", 1.9, 2.3)  # rows slide apart, then line up
         cw, ch = c0 + (c1 - c0) * fly + (w / 27 - c1) * land, c0 + (c1 - c0) * fly + (0.3 - c1) * land
-        for i in (2, 1, 0) if 0 < fly and t < 6.7 else ():
+        for i in (2, 1, 0) if 0 < fly and t < at["w"] + 0.9 else ():
             for r in range(3):  # the 3 rows of the grid, top one first
-                p0 = np.array([x0 + i * off, sy + i * off + (2 - r) * c0])  # in the stack
+                p0 = np.array([stacks[0][0] + i * shift, sy + i * shift + (2 - r) * c0])  # in the stack
                 p1 = np.array([lane[i] + 3 * c1, ly + (1 - r) * c1])        # as a grid, out on the right
                 p2 = np.array([lane[i] + 3 * r * c1, ly])                   # unrolled
                 p3 = np.array([x0 + (3 * i + r) * w / 9, y0 + h - 0.3])     # top row of W
-                x, y = p0 + (p1 - p0) * fly + (p2 - p1) * unroll + (p3 - p2) * land
+                x, y = p0 + (p1 - p0) * fly + (p2 - p1) * (ux, uy) + (p3 - p2) * land
                 for j in range(3):
                     ax.add_patch(Rectangle((x + j * cw, y), cw, ch, fc=tints[i], ec="white", lw=1,
-                                           alpha=1 - ease(t, 6.5, 6.7)))
-        out = ease(t, 3.4, 3.8) * (1 - ease(t, 5.8, 6.1))
+                                           alpha=1 - on("w", 0.7, 0.9), zorder=1.1 if t < at["w"] else 1.3))
+        out = on("flat", 0.9, 1.3) * (1 - on("w", 0, 0.3))
         for x, name in zip(lane, ["1", "2", f"{in_ch:,}"]):
             text(ax, x + 4.5 * c1, ly + 2 * c1 + 0.32, f"input channel {name}", 13.5, GREY, out)
         text(ax, (lane[1] + 9 * c1 + lane[2]) / 2, ly + c1 / 2, "…", 24, GREY, out)
-        text(ax, (lane[0] + lane[2] + 9 * c1) / 2, ly - 0.5, f"filter 1 as one row: {in_ch:,} × {k} × {k} = {in_size:,} numbers",
-             15, alpha=ease(t, 4.8, 5.2) * (1 - ease(t, 5.8, 6.1)), weight="bold")
+        label(ax, (lane[0] + lane[2] + 9 * c1) / 2, ly - 0.58,
+              f"filter 1 as one row: {Ci} × {K1} × {K2} = {in_size:,} numbers",
+              15, INK, on("flat", 2.2, 2.6) * (1 - on("w", 0, 0.3)), "bold")
 
         # W, frozen: the other filters fill in the rows below
-        rows = 1 + int(9 * ease(t, 6.7, 7.4))
-        matrix(ax, x0, y0 + h - 0.3 * rows, w, 0.3 * rows, FROZEN, ease(t, 6.5, 6.7) * (1 - back))
-        a = ease(t, 7.2, 7.7)
-        text(ax, x0, y0 + h + 0.32, "W", 20, alpha=a * (1 - back), weight="bold", ha="left")
-        text(ax, x0 + 0.55, y0 + h + 0.3, "frozen", 16, GREY, a * (1 - back), ha="left")
-        text(ax, x0 + w / 2, y0 - 0.33, f"{in_size:,} columns  (in: 1,024 × 3 × 3)", 15, GREY, a * (1 - back))
-        text(ax, x0 - 0.3, y0 + h / 2, f"{out_ch:,} rows  (out)", 15, GREY, a * (1 - back), rotation=90)
+        rows = 1 + int(9 * on("w", 0.9, 1.6))
+        matrix(ax, x0, y0 + h - 0.3 * rows, w, 0.3 * rows, FROZEN, on("w", 0.7, 0.9) * w_gone)
+        a = on("w", 1.4, 1.9)
+        text(ax, x0, y0 + h + 0.32, "W", 20, alpha=a * w_gone, weight="bold", ha="left")
+        text(ax, x0 + 0.55, y0 + h + 0.3, "frozen", 16, GREY, a * w_gone, ha="left")
+        label(ax, x0 + w / 2, y0 - 0.4, f"{Ci} · {K1} · {K2} = {in_size:,} columns", 15, GREY, a * w_gone)
+        text(ax, x0 - 0.3, y0 + h / 2, f"{Co} = {out_ch:,} rows", 15, GREY, a * w_gone, rotation=90)
 
         # B and A slide in
-        b = ease(t, 8.4, 9.3)
+        b = on("ba", 0, 0.9)
         matrix(ax, x1 - 0.55 - (1 - b), y0, 0.3, h, LORA, b)
         matrix(ax, x1, y0 + h + 0.25 + (1 - b), w, 0.3, LORA, b)
-        text(ax, x1 - 0.4, y0 - 0.33, "B", 20, LORA, b, "bold")
-        text(ax, x1 - 0.4, y0 - 0.78, f"{out_ch:,} × {rank}", 15, GREY, b)
-        text(ax, x1, y0 + h + 0.87, "A", 20, LORA, b, "bold", ha="left")
-        text(ax, x1 + 0.45, y0 + h + 0.85, f"{rank} × {in_size:,}", 15, GREY, b, ha="left")
+        named = on("ba", 0.8, 1.1)  # once they are in place
+        label(ax, x1 - 0.4, y0 - 0.43, "B", 20, LORA, named, "bold")
+        label(ax, x1 - 0.1, y0 - 0.43, f"{Co} × r = {out_ch:,} × {rank}", 15, GREY, named, ha="left")
+        label(ax, x1, y0 + h + 0.77, "A", 20, LORA, named, "bold", ha="left")
+        label(ax, x1 + 0.45, y0 + h + 0.77, f"r × ({Ci}·{K1}·{K2}) = {rank} × {in_size:,}", 15, GREY, named,
+              ha="left")
 
         # B @ A grows out of the corner, then moves onto W
-        g, m = ease(t, 10.2, 11.5), ease(t, 12.2, 13.4)
+        g, m = on("mul", 0, 1.3), on("add", 0, 1.2)
         if g > 0:
             ax.add_patch(Rectangle((x1, y0), w, h, fc="none", ec=LORA, lw=1.5, ls=(0, (4, 4)), alpha=0.6 * g))
             xd = x1 + (x0 - x1) * m
-            matrix(ax, xd, y0 + h * (1 - g), w * g, h * g, LORA, 0.85 * (1 - ease(t, 13.2, 13.7)))
-            ax.add_patch(Rectangle((x0, y0), w, h, fc="none", ec=LORA, lw=4, alpha=ease(t, 13.2, 13.7) * (1 - back)))
-            text(ax, xd + w / 2, y0 + h / 2, "B · A", 30, "white", ease(t, 11.2, 11.6) * (1 - ease(t, 13.0, 13.4)), "bold")
-        text(ax, x0 + w / 2, y0 + h / 2, "W", 44, "white", a * (1 - ease(t, 12.2, 12.8)), "bold")
-        text(ax, x0 + w / 2, y0 + h / 2, "W + B · A", 30, INK, ease(t, 13.3, 13.7) * (1 - back), "bold")
-        text(ax, (x0 + w + x1 - 0.55) / 2, y0 + h / 2, "+", 40, GREY, b * (1 - m))
+            matrix(ax, xd, y0 + h * (1 - g), w * g, h * g, LORA, 0.85 * (1 - on("add", 1.0, 1.5)))
+            ax.add_patch(Rectangle((x0, y0), w, h, fc="none", ec=LORA, lw=4, alpha=on("add", 1.0, 1.5) * w_gone))
+            text(ax, xd + w / 2, y0 + h / 2, "B · A", 30, "white", on("mul", 1.0, 1.4) * (1 - on("add", 0.8, 1.2)), "bold")
+        text(ax, x0 + w / 2, y0 + h / 2, "W", 44, "white", a * (1 - on("add", 0, 0.6)), "bold")
+        text(ax, x0 + w / 2, y0 + h / 2, "W + B · A", 30, INK, on("add", 1.1, 1.5) * w_gone, "bold")
+        text(ax, (x0 + w + x1 - 0.55) / 2, y0 + h / 2, "+", 40, GREY, named * (1 - on("add", 0, 0.3)))
 
         # the formula, where B @ A used to be
-        f = ease(t, 13.7, 14.2)
+        f = on("add", 1.5, 2.0)
         text(ax, x1 + w / 2, y0 + h / 2 + 0.45, "W′ = W + B · A", 30, alpha=f, weight="bold")
         text(ax, x1 + w / 2, y0 + h / 2 - 0.5, f"train {n_ba / n_w:.1%} of the numbers", 20, LORA, f, "bold")
 
@@ -217,9 +325,9 @@ def lora_idea():
         text(ax, 0.8, 0.65, "B + A", 18, LORA, b, "bold", ha="left")
         text(ax, 2.0, 0.65, f"{n_ba:,} numbers", 17, alpha=b, ha="left")
         box(ax, bx, 0.45, bw * n_ba / n_w * b, 0.4, LORA, b, r=0.02)
-        text(ax, bx + 0.25, 0.65, f"{n_ba / n_w:.1%} of W", 16, GREY, ease(t, 9.4, 9.8), ha="left")
+        text(ax, bx + 0.25, 0.65, f"{n_ba / n_w:.1%} of W", 16, GREY, on("ba", 1.0, 1.4), ha="left")
 
-    animate("lora_idea", draw, 15.3)
+    animate("lora_idea", draw, at["back"] + 0.9)
 
 
 # ---------------------------------------------------------------- 2. the rank dial
